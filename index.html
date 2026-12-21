@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>HR Management</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<style>
+:root{--bg:#f4f6f8;--card:#fff;--ink:#17212b;--mut:#64748b;--line:#e3e8ee;--pri:#0f766e;--pri2:#e6f4f2;--bad:#b42318;--warn:#a15c07;--side:#0f2a2e}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.55 "Hind Siliguri","Noto Sans Bengali",system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+button,input,select,textarea{font:inherit}
+button{border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:8px;padding:7px 13px;cursor:pointer}
+button.p{background:var(--pri);border-color:var(--pri);color:#fff}
+button.d{color:var(--bad)}
+button.s{padding:3px 9px;font-size:12.5px}
+button:disabled{opacity:.55;cursor:wait}
+input,select,textarea{width:100%;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:#fff}
+:focus-visible{outline:2px solid var(--pri);outline-offset:1px}
+label{display:block;font-size:12.5px;color:var(--mut);margin:0 0 3px}
+#app{display:flex;min-height:100vh}
+aside{width:220px;background:var(--side);color:#cfe3e1;padding:18px 10px;flex:none}
+aside h1{font-size:16px;color:#fff;margin:0 8px 16px}
+aside a{display:block;padding:9px 12px;border-radius:8px;cursor:pointer}
+aside a.on{background:var(--pri);color:#fff}
+main{flex:1;min-width:0;padding:20px 26px}
+header{display:flex;gap:10px;align-items:center;margin-bottom:18px}
+header h2{margin:0;font-size:20px;flex:1}
+#menu{display:none}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px}
+.card h3{margin:0 0 12px;font-size:15px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px;margin-bottom:16px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:13px 15px}
+.stat b{display:block;font-size:26px;line-height:1.3}
+.stat span{color:var(--mut);font-size:12.5px}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;white-space:nowrap}
+th{text-align:left;font-size:12px;color:var(--mut);font-weight:600}
+th,td{padding:9px 10px;border-bottom:1px solid var(--line)}
+.tag{display:inline-block;padding:1px 9px;border-radius:99px;font-size:12px;background:var(--pri2);color:var(--pri)}
+.tag.bad{background:#fdecea;color:var(--bad)}.tag.warn{background:#fdf2e0;color:var(--warn)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:end}
+.row>div{min-width:150px}
+.form{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.form .w{grid-column:1/-1}
+.mut{color:var(--mut)}
+.bar{height:8px;background:var(--pri);border-radius:9px;min-width:4px}
+dialog{border:0;border-radius:14px;padding:20px;width:min(620px,94vw);box-shadow:0 20px 60px #0003}
+dialog::backdrop{background:#0b1f2288}
+#toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 18px;border-radius:9px;display:none;z-index:9;max-width:90vw}
+#toast.err{background:var(--bad)}
+#login{max-width:360px;margin:12vh auto;padding:0 16px}
+.empty{color:var(--mut);padding:18px;text-align:center}
+@media(max-width:760px){
+ aside{position:fixed;inset:0 auto 0 0;z-index:5;transform:translateX(-101%);transition:.2s;overflow:auto}
+ aside.open{transform:none}
+ #menu{display:block}
+ main{padding:14px}
+ .form{grid-template-columns:1fr}
+}
+@media print{aside,header button,.noprint{display:none!important}body{background:#fff}.card{border:0}}
+</style>
+</head>
+<body>
+<div id="root"><p class="empty">লোড হচ্ছে...</p></div>
+<dialog id="dlg"></dialog>
+<div id="toast" role="status"></div>
+<script>
+var SB_URL = "https://tlkxczbuomxuvrcqcppz.supabase.co", SB_KEY = "sb_publishable_678SdByIiID1PA4t2aXZEg_iu6HUTeM";
+var sb = supabase.createClient(SB_URL, SB_KEY, { auth: { persistSession: true, autoRefreshToken: true } });
+var S = { boot: null, page: 'dashboard', org: null };
+function $(q){ return document.querySelector(q); }
+function esc(v){ return String(v == null ? '' : v).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function toast(msg, bad){ var t=$('#toast'); t.textContent=msg; t.className=bad?'err':''; t.style.display='block'; clearTimeout(t.h); t.h=setTimeout(function(){t.style.display='none'},5000); }
+function api(action, payload){
+  return sb.rpc('hr_api', { action: action, payload: payload || {} }).then(function(r){
+    if (r.error) {
+      var m = r.error.message || '', c = r.error.code || '';
+      if (m === 'AUTH' || c.indexOf('PGRST30') === 0 || /JWT/.test(m)) { sb.auth.signOut(); loginScreen(); throw new Error('আবার লগইন করুন'); }
+      throw new Error(m || 'ব্যর্থ হয়েছে');
+    }
+    return r.data;
+  }, function(){ throw new Error('ইন্টারনেট সংযোগ যাচাই করুন'); });
+}
+function edge(body, auth){
+  return (auth ? sb.auth.getSession().then(function(r){ return r.data.session ? r.data.session.access_token : ''; }) : Promise.resolve('')).then(function(tok){
+    var h = { 'Content-Type': 'application/json', 'apikey': SB_KEY };
+    if (tok) h['Authorization'] = 'Bearer ' + tok;
+    return fetch(SB_URL + '/functions/v1/hr-admin', { method: 'POST', headers: h, body: JSON.stringify(body) });
+  }).then(function(x){ return x.json().catch(function(){ return { error: 'সার্ভার সাড়া দেয়নি' }; }); })
+    .then(function(j){ if (!j.ok) throw new Error(j.error || 'ব্যর্থ হয়েছে'); return j; });
+}
+function issueLogin(ids){
+  return edge(Object.assign({ action: 'issueLogin' }, ids), true).then(function(j){
+    var d = $('#dlg');
+    d.innerHTML = '<h3>লগইন প্রস্তুত</h3><p>ইমেইল: <b>' + esc(j.email) + '</b></p><p>অস্থায়ী পাসওয়ার্ড: <b style="font-size:20px;letter-spacing:1px;user-select:all">' + esc(j.password) + '</b></p>' +
+      '<p class="mut">এই পাসওয়ার্ড আর দেখানো হবে না। কর্মীকে নিরাপদে জানান; প্রথম লগইনেই তাকে নতুন পাসওয়ার্ড দিতে হবে।</p><p class="row"><button class="p" id="x">বন্ধ</button></p>';
+    d.querySelector('#x').onclick = function(){ d.close(); };
+    d.showModal();
+  }).catch(fail);
+}
+function fail(e){ toast(e.message || String(e), true); }
+function can(p){ return S.boot.perms.indexOf('*') >= 0 || S.boot.perms.indexOf(p) >= 0; }
+
+/* ---------- লগইন ---------- */
+function loginScreen(){
+  sb.rpc('hr_needs_setup').then(function(r){ if (r.data === true) setupScreen(); else passwordLogin(); }, passwordLogin);
+}
+function passwordLogin(){
+  $('#root').innerHTML = '<div id="login" class="card"><h3>HR সিস্টেমে লগইন</h3>'+
+    '<form id="f1"><label for="em">ইমেইল</label><input id="em" type="email" autocomplete="username" required><div style="height:10px"></div><label for="pw">পাসওয়ার্ড</label><input id="pw" type="password" autocomplete="current-password" required><p><button class="p">লগইন</button></p>'+
+    '<p class="mut">পাসওয়ার্ড ভুলে গেলে HR-কে জানান, তিনি নতুন অস্থায়ী পাসওয়ার্ড দেবেন।</p></form></div>';
+  $('#f1').onsubmit = function(ev){ ev.preventDefault(); var b=this.querySelector('button'); b.disabled=true;
+    sb.auth.signInWithPassword({ email: $('#em').value.trim().toLowerCase(), password: $('#pw').value }).then(function(r){
+      b.disabled=false;
+      if (r.error) return toast('ইমেইল বা পাসওয়ার্ড সঠিক নয়', true);
+      afterLogin(r.data.user);
+    }, function(){ b.disabled=false; toast('ইন্টারনেট সংযোগ যাচাই করুন', true); }); };
+}
+function setupScreen(){
+  $('#root').innerHTML = '<div id="login" class="card"><h3>প্রথম সেটআপ: Super Admin</h3><p class="mut">এখনো কোনো অ্যাডমিন নেই। সেটআপ কোড দিয়ে প্রথম Super Admin তৈরি করুন।</p>'+
+    '<form id="f0"><label for="se">আপনার ইমেইল</label><input id="se" type="email" required><div style="height:10px"></div><label for="sp">পাসওয়ার্ড (কমপক্ষে ১০ অক্ষর)</label><input id="sp" type="password" minlength="10" autocomplete="new-password" required><div style="height:10px"></div><label for="sc">সেটআপ কোড</label><input id="sc" required autocomplete="off"><p><button class="p">তৈরি করুন</button></p></form></div>';
+  $('#f0').onsubmit = function(ev){ ev.preventDefault(); var b=this.querySelector('button'); b.disabled=true;
+    var email=$('#se').value.trim().toLowerCase(), pw=$('#sp').value;
+    edge({ action:'bootstrap', email:email, password:pw, code:$('#sc').value.trim() }, false).then(function(){
+      return sb.auth.signInWithPassword({ email: email, password: pw });
+    }).then(function(r){ if (r.error) throw r.error; afterLogin(r.data.user); }).catch(function(e){ b.disabled=false; fail(e); }); };
+}
+function afterLogin(user){
+  if (user && user.user_metadata && user.user_metadata.must_change) return changePasswordScreen();
+  start();
+}
+function pwForm(){ return field('pw1','নতুন পাসওয়ার্ড (কমপক্ষে ১০ অক্ষর) *','password','','required minlength="10" autocomplete="new-password"')+field('pw2','আবার লিখুন *','password','','required minlength="10" autocomplete="new-password"'); }
+function setPassword(d){
+  if (d.pw1 !== d.pw2) return Promise.reject(new Error('দুটি পাসওয়ার্ড মেলেনি'));
+  return sb.auth.updateUser({ password: d.pw1, data: { must_change: false } }).then(function(r){ if (r.error) throw new Error(r.error.message); });
+}
+function changePasswordScreen(){
+  $('#root').innerHTML = '<div id="login" class="card"><h3>নতুন পাসওয়ার্ড দিন</h3><p class="mut">অস্থায়ী পাসওয়ার্ড বদলে নিজের পাসওয়ার্ড দিন।</p><form id="fp"><div class="form">'+pwForm()+'</div><p><button class="p">সংরক্ষণ</button></p></form></div>';
+  $('#fp').onsubmit = function(ev){ ev.preventDefault(); var d={}; new FormData(this).forEach(function(v,k){d[k]=v});
+    setPassword(d).then(function(){ toast('পাসওয়ার্ড বদলেছে'); start(); }).catch(fail); };
+}
+
+/* ---------- কাঠামো ---------- */
+var PAGES = [['dashboard','ড্যাশবোর্ড'],['employees','কর্মী'],['attendance','হাজিরা'],['leave','ছুটি'],['report','রিপোর্ট'],['notices','নোটিশ'],['notifications','নোটিফিকেশন'],
+  ['org','বিভাগ ও নীতি','org.write'],['automation','অটোমেশন সেন্টার','automation.manage'],['users','ব্যবহারকারী ও রোল','users.write'],['settings','সেটিংস','settings.write'],['audit','অডিট লগ','audit.view']];
+function start(){
+  api('bootstrap').then(function(b){
+    S.boot = b;
+    $('#root').innerHTML = '<div id="app"><aside><h1>'+esc(b.company)+'</h1>'+PAGES.filter(function(p){return !p[2]||can(p[2])}).map(function(p){
+      return '<a tabindex="0" data-p="'+p[0]+'">'+p[1]+(p[0]==='notifications'&&b.unread?' ('+b.unread+')':'')+'</a>'}).join('')+
+      '<a tabindex="0" data-p="pw">পাসওয়ার্ড বদল</a><a tabindex="0" data-p="logout">লগআউট</a></aside><main><header><button id="menu" aria-label="মেনু">☰</button><h2 id="title"></h2><span class="mut">'+esc(b.user.name)+' · '+esc(b.user.role)+'</span></header><div id="view"></div></main></div>';
+    document.querySelectorAll('aside a').forEach(function(a){
+      a.onclick = function(){ $('aside').classList.remove('open');
+        if(a.dataset.p==='logout') return sb.auth.signOut().then(function(){ S.boot=null; loginScreen(); });
+        if(a.dataset.p==='pw') return modal('পাসওয়ার্ড বদল', pwForm(), setPassword);
+        go(a.dataset.p); };
+      a.onkeydown = function(e){ if(e.key==='Enter') a.click(); };
+    });
+    $('#menu').onclick = function(){ $('aside').classList.toggle('open'); };
+    go('dashboard');
+  }).catch(function(e){ fail(e); sb.auth.signOut(); loginScreen(); });
+}
+function go(p){
+  S.page = p;
+  document.querySelectorAll('aside a').forEach(function(a){ a.classList.toggle('on', a.dataset.p===p); });
+  $('#title').textContent = PAGES.filter(function(x){return x[0]===p})[0][1];
+  $('#view').innerHTML = '<p class="empty">লোড হচ্ছে...</p>';
+  VIEWS[p]().catch(function(e){ $('#view').innerHTML='<p class="empty">'+esc(e.message)+'</p>'; });
+}
+function reload(msg){ if(msg) toast(msg); go(S.page); }
+function table(heads, rows){
+  if (!rows.length) return '<p class="empty">কোনো তথ্য নেই</p>';
+  return '<div class="scroll"><table><thead><tr>'+heads.map(function(h){return '<th>'+h+'</th>'}).join('')+'</tr></thead><tbody>'+
+    rows.map(function(r){return '<tr>'+r.map(function(c){return '<td>'+c+'</td>'}).join('')+'</tr>'}).join('')+'</tbody></table></div>';
+}
+function card(title, body){ return '<div class="card">'+(title?'<h3>'+title+'</h3>':'')+body+'</div>'; }
+function tag(v){
+  var m={PRESENT:['উপস্থিত'],ABSENT:['অনুপস্থিত','bad'],LEAVE:['ছুটি','warn'],PENDING:['অপেক্ষমাণ','warn'],APPROVED:['অনুমোদিত'],REJECTED:['বাতিল','bad'],CANCELLED:['প্রত্যাহার','warn'],
+    active:['সক্রিয়'],probation:['প্রবেশন','warn'],inactive:['নিষ্ক্রিয়','bad'],SUCCESS:['সফল'],FAILED:['ব্যর্থ','bad']}[v];
+  return m ? '<span class="tag '+(m[1]||'')+'">'+m[0]+'</span>' : esc(v||'-');
+}
+function opts(list, sel, blank){ return (blank!=null?'<option value="">'+blank+'</option>':'')+list.map(function(x){var v=x.id||x, n=x.name||x; return '<option value="'+esc(v)+'"'+(v===sel?' selected':'')+'>'+esc(n)+'</option>'}).join(''); }
+function field(name, label, type, value, extra){ return '<div'+(type==='textarea'?' class="w"':'')+'><label>'+label+'</label>'+
+  (type==='textarea'?'<textarea name="'+name+'" rows="3">'+esc(value)+'</textarea>':type==='select'?'<select name="'+name+'">'+extra+'</select>':'<input name="'+name+'" type="'+type+'" value="'+esc(value)+'" '+(extra||'')+'>')+'</div>'; }
+function modal(title, fields, submit){
+  var d=$('#dlg');
+  d.innerHTML='<form><h3>'+title+'</h3><div class="form">'+fields+'</div><p class="row"><button class="p" type="submit">সংরক্ষণ</button><button type="button" id="x">বন্ধ</button></p></form>';
+  d.querySelector('#x').onclick=function(){d.close()};
+  d.querySelector('form').onsubmit=function(e){ e.preventDefault(); var data={}; new FormData(this).forEach(function(v,k){data[k]=v}); var b=this.querySelector('.p'); b.disabled=true;
+    submit(data).then(function(){ d.close(); reload('সংরক্ষণ হয়েছে'); }).catch(function(e){ b.disabled=false; fail(e); d.querySelector('h3').textContent=title+': '+e.message; }); };
+  d.showModal();
+}
+function on(sel, fn){ document.querySelectorAll(sel).forEach(function(el){ el.onclick=function(){ fn(el.dataset.id, el); }; }); }
+function csv(name, rows){
+  var text=rows.map(function(r){return r.map(function(c){var s=String(c==null?'':c); if(/^[=+\-@]/.test(s)) s="'"+s; return '"'+s.replace(/"/g,'""')+'"'}).join(',')}).join('\r\n');
+  var a=document.createElement('a'); a.href=URL.createObjectURL(new Blob(['\ufeff'+text],{type:'text/csv'})); a.download=name; a.click();
+}
+
+var VIEWS = {
+dashboard: function(){ return api('dashboard').then(function(d){
+  var stats=[['মোট কর্মী',d.total],['সক্রিয়',d.active],['এ মাসে নতুন',d.newThisMonth],['আজ উপস্থিত',d.present],['দেরিতে',d.late],['ছুটিতে',d.onLeave],[d.workDay?'চেক-ইন করেননি':'আজ ছুটির দিন',d.notIn],['সিদ্ধান্তের অপেক্ষায় ছুটি',d.pendingLeave],['হাজিরা সংশোধন',d.pendingCorrections],['অটোমেশন ব্যর্থতা',d.failures]];
+  var max=Math.max.apply(null,[1].concat(d.departments.map(function(x){return x.count})));
+  $('#view').innerHTML='<div class="grid">'+stats.map(function(s){return '<div class="stat"><b>'+s[1]+'</b><span>'+s[0]+'</span></div>'}).join('')+'</div>'+
+    card('বিভাগভিত্তিক কর্মী', d.departments.length?d.departments.map(function(x){return '<div style="margin-bottom:10px">'+esc(x.name)+' <span class="mut">'+x.count+'</span><div class="bar" style="width:'+(x.count/max*100)+'%"></div></div>'}).join(''):'<p class="empty">বিভাগে কর্মী যোগ করলে এখানে দেখা যাবে</p>')+
+    (d.birthdays.length?card('আজ জন্মদিন', esc(d.birthdays.join(', '))):'');
+}); },
+
+employees: function(){ return Promise.all([api('employees'), api('org')]).then(function(r){
+  var list=r[0], org=r[1];
+  var dn=function(a,id){ var x=a.filter(function(y){return y.id===id})[0]; return x?x.name:'-'; };
+  $('#view').innerHTML=card('', '<div class="row"><div style="flex:1"><label>খুঁজুন</label><input id="q" placeholder="নাম, আইডি, ইমেইল"></div><div><label>বিভাগ</label><select id="fd">'+opts(org.departments,'','সব')+'</select></div>'+(can('employees.write')?'<button class="p" id="add">নতুন কর্মী</button>':'')+'</div>')+'<div class="card" id="list"></div>';
+  function draw(){
+    var q=$('#q').value.toLowerCase(), f=$('#fd').value;
+    $('#list').innerHTML=table(['আইডি','নাম','বিভাগ','পদবি','যোগদান','অবস্থা',''], list.filter(function(e){ return (!f||e.departmentId===f) && (e.name+' '+e.code+' '+e.email).toLowerCase().indexOf(q)>=0; }).map(function(e){
+      return [esc(e.code), esc(e.name)+'<br><span class="mut">'+esc(e.email)+'</span>', esc(dn(org.departments,e.departmentId)), esc(dn(org.designations,e.designationId)), esc(e.joiningDate), tag(e.status), '<button class="s view" data-id="'+esc(e.id)+'">প্রোফাইল</button>']; }));
+    on('.view', profile);
+  }
+  function edit(e){ e=e||{joiningDate:S.boot.today,status:'active'};
+    modal(e.id?'কর্মী সম্পাদনা':'নতুন কর্মী', field('name','নাম *','text',e.name,'required')+field('email','ইমেইল (লগইনে লাগবে) *','email',e.email,'required')+field('phone','ফোন','tel',e.phone)+field('joiningDate','যোগদানের তারিখ *','date',e.joiningDate,'required')+
+      field('departmentId','বিভাগ','select','',opts(org.departments,e.departmentId,'-'))+field('designationId','পদবি','select','',opts(org.designations,e.designationId,'-'))+field('managerId','রিপোর্টিং ম্যানেজার','select','',opts(list.filter(function(x){return x.id!==e.id}),e.managerId,'-'))+
+      field('status','অবস্থা','select','',[['active','সক্রিয়'],['probation','প্রবেশন'],['inactive','নিষ্ক্রিয়']].map(function(s){return '<option value="'+s[0]+'"'+(s[0]===e.status?' selected':'')+'>'+s[1]+'</option>'}).join(''))+
+      field('dob','জন্মতারিখ','date',e.dob)+field('emergencyContact','জরুরি যোগাযোগ','text',e.emergencyContact)+field('address','ঠিকানা','textarea',e.address),
+      function(data){ data.id=e.id; return api('saveEmployee',data).then(function(r){ if(r&&r.newLogin) setTimeout(function(){ toast('লগইনের জন্য প্রোফাইল খুলে "লগইন / পাসওয়ার্ড দিন" চাপুন'); }, 600); }); });
+  }
+  function profile(id){ api('employee',{id:id}).then(function(p){
+    var e=p.employee, d=$('#dlg');
+    d.innerHTML='<h3>'+esc(e.name)+' <span class="mut">'+esc(e.code)+'</span></h3>'+table(['বিষয়','তথ্য'], [['ইমেইল',e.email],['ফোন',e.phone],['যোগদান',e.joiningDate],['জন্মতারিখ',e.dob],['ঠিকানা',e.address],['জরুরি যোগাযোগ',e.emergencyContact]].filter(function(x){return x[1]}).map(function(x){return [x[0],esc(x[1])]}))+
+      '<h3>ডকুমেন্ট</h3>'+table(['শিরোনাম','মেয়াদ',''], p.documents.map(function(x){return [esc(x.title),esc(x.expiryDate||'-'),'<a href="'+esc(x.driveUrl)+'" target="_blank" rel="noopener">খুলুন</a>']}))+
+      (p.history.length?'<h3>ইতিহাস</h3>'+table(['সময়','কে','কী'], p.history.map(function(h){return [esc(h.at),esc(h.userEmail),esc(h.action+' '+h.detail)]})):'')+
+      '<p class="row">'+(can('employees.write')?'<button class="p" id="ed">সম্পাদনা</button><button id="doc">ডকুমেন্ট যোগ</button><button id="lg">লগইন / পাসওয়ার্ড দিন</button>':'')+'<button id="x">বন্ধ</button></p>';
+    d.querySelector('#x').onclick=function(){d.close()};
+    if(can('employees.write')){ d.querySelector('#ed').onclick=function(){d.close();edit(e)};
+      d.querySelector('#lg').onclick=function(){ if(confirm('নতুন অস্থায়ী পাসওয়ার্ড তৈরি হবে এবং আগের পাসওয়ার্ড অচল হবে। চালিয়ে যাবেন?')){ d.close(); issueLogin({employeeId:e.id}); } };
+      d.querySelector('#doc').onclick=function(){d.close(); modal('ডকুমেন্ট যোগ', field('title','শিরোনাম *','text','','required')+field('expiryDate','মেয়াদ শেষ','date','')+'<div class="w"><label>Google Drive লিংক *</label><input name="driveUrl" type="url" required></div>', function(data){data.employeeId=e.id; return api('saveDocument',data)}); }; }
+    d.showModal();
+  }).catch(fail); }
+  $('#q').oninput=draw; $('#fd').onchange=draw; if($('#add')) $('#add').onclick=function(){edit()}; draw();
+}); },
+
+attendance: function(){ return Promise.all([api('attendance',{date:S.date}), can('attendance.manage')?api('employees'):Promise.resolve([])]).then(function(r){
+  var a=r[0], emps=r[1], m=a.mine;
+  $('#view').innerHTML=(S.boot.user.employeeId?card('আমার আজকের হাজিরা','<p>চেক-ইন: <b>'+esc(m&&m.checkIn||'-')+'</b> · চেক-আউট: <b>'+esc(m&&m.checkOut||'-')+'</b></p><div class="row"><button class="p" id="in"'+(m&&m.checkIn?' disabled':'')+'>চেক-ইন</button><button id="out"'+(!m||!m.checkIn||m.checkOut?' disabled':'')+'>চেক-আউট</button><button id="cor">সংশোধনের আবেদন</button></div>'):'')+
+    card('দিনের হাজিরা','<div class="row"><div><label>তারিখ</label><input type="date" id="dt" value="'+a.date+'"></div>'+(can('attendance.manage')?'<button id="man">ম্যানুয়াল এন্ট্রি</button>':'')+'</div>'+table(['আইডি','নাম','চেক-ইন','চেক-আউট','অবস্থা',''], a.rows.map(function(x){return [esc(x.code),esc(x.name),esc(x.checkIn||'-'),esc(x.checkOut||'-'),x.status?tag(x.status):'<span class="mut">এন্ট্রি নেই</span>',(x.late===true?'<span class="tag warn">দেরি</span> ':'')+(x.early===true?'<span class="tag warn">আগে প্রস্থান</span>':'')]})))+
+    card('সংশোধনের আবেদন', table(['নাম','তারিখ','সময়','কারণ','অবস্থা',''], a.corrections.map(function(c){return [esc(c.name),esc(c.date),esc(c.checkIn+' - '+(c.checkOut||'')),esc(c.reason),tag(c.status), can('attendance.manage')&&c.status==='PENDING'?'<button class="s ok" data-id="'+esc(c.id)+'">অনুমোদন</button> <button class="s d no" data-id="'+esc(c.id)+'">বাতিল</button>':'']})));
+  var tf=field('date','তারিখ *','date',a.date,'required')+field('checkIn','চেক-ইন *','time','','required')+field('checkOut','চেক-আউট','time','');
+  function act(name,msg){ return function(){ api(name).then(function(x){reload(msg+' '+x.time)}).catch(fail); }; }
+  if($('#in')){ $('#in').onclick=act('checkIn','চেক-ইন'); $('#out').onclick=act('checkOut','চেক-আউট');
+    $('#cor').onclick=function(){ modal('হাজিরা সংশোধন', tf+field('reason','কারণ *','textarea',''), function(d){return api('requestCorrection',d)}); }; }
+  if($('#man')) $('#man').onclick=function(){ modal('ম্যানুয়াল হাজিরা', field('employeeId','কর্মী *','select','',opts(emps,'','বাছুন'))+tf+field('note','কারণ *','textarea',''), function(d){return api('manualAttendance',d)}); };
+  $('#dt').onchange=function(){ S.date=this.value; reload(); };
+  function decide(ok){ return function(id){ if(confirm(ok?'অনুমোদন করবেন?':'বাতিল করবেন?')) api('decideCorrection',{id:id,approve:ok}).then(function(){reload('হয়েছে')}).catch(fail); }; }
+  on('.ok',decide(true)); on('.no',decide(false));
+}); },
+
+leave: function(){ return api('leave').then(function(l){
+  $('#view').innerHTML=(l.balances.length?'<div class="grid">'+l.balances.map(function(b){return '<div class="stat"><b>'+b.left+' / '+b.entitled+'</b><span>'+esc(b.name)+' (বাকি)</span></div>'}).join('')+'</div>':'')+
+    card('ছুটির আবেদন', (S.boot.user.employeeId?'<p><button class="p" id="ap">নতুন আবেদন</button></p>':'')+table(['কর্মী','ধরন','থেকে','পর্যন্ত','দিন','কারণ','অবস্থা',''], l.requests.map(function(x){
+      return [esc(x.name),esc(x.type),esc(x.fromDate),esc(x.toDate),esc(x.days),esc(x.reason),tag(x.status)+(x.decisionNote?'<br><span class="mut">'+esc(x.decisionNote)+'</span>':''),
+        x.canDecide?'<button class="s ok" data-id="'+esc(x.id)+'">অনুমোদন</button> <button class="s d no" data-id="'+esc(x.id)+'">বাতিল</button>':(x.status==='PENDING'&&x.employeeId===S.boot.user.employeeId?'<button class="s cx" data-id="'+esc(x.id)+'">প্রত্যাহার</button>':'')]})));
+  if($('#ap')) $('#ap').onclick=function(){ modal('ছুটির আবেদন', field('leaveTypeId','ধরন *','select','',opts(l.types))+'<div></div>'+field('fromDate','শুরু *','date','','required')+field('toDate','শেষ *','date','','required')+field('reason','কারণ *','textarea',''), function(d){return api('applyLeave',d)}); };
+  on('.ok',function(id){ if(confirm('ছুটি অনুমোদন করবেন?')) api('decideLeave',{id:id,approve:true}).then(function(){reload('অনুমোদিত')}).catch(fail); });
+  on('.no',function(id){ var n=prompt('বাতিলের কারণ লিখুন'); if(n) api('decideLeave',{id:id,approve:false,note:n}).then(function(){reload('বাতিল হয়েছে')}).catch(fail); });
+  on('.cx',function(id){ if(confirm('আবেদন প্রত্যাহার করবেন?')) api('cancelLeave',{id:id}).then(function(){reload('প্রত্যাহার হয়েছে')}).catch(fail); });
+}); },
+
+report: function(){ return api('report',{month:S.month}).then(function(r){
+  var head=['আইডি','নাম','উপস্থিত','অনুপস্থিত','দেরি','আগে প্রস্থান','ছুটি'];
+  var rows=r.rows.map(function(x){return [x.code,x.name,x.present,x.absent,x.late,x.early,x.leave]});
+  $('#view').innerHTML=card('মাসিক হাজিরা ও ছুটি','<div class="row noprint"><div><label>মাস</label><input type="month" id="mo" value="'+r.month+'"></div><button id="csv">CSV (Excel) নামান</button><button id="pr">প্রিন্ট / PDF</button></div>'+table(head, rows.map(function(x){return x.map(esc)})));
+  $('#mo').onchange=function(){S.month=this.value; reload();};
+  $('#csv').onclick=function(){csv('attendance-'+r.month+'.csv',[head].concat(rows))};
+  $('#pr').onclick=function(){window.print()};
+}); },
+
+notices: function(){ return api('notices').then(function(list){
+  $('#view').innerHTML=(can('notices.write')?'<p><button class="p" id="nn">নতুন নোটিশ</button></p>':'')+(list.length?list.map(function(n){return card(esc(n.title)+(n.read?'':' <span class="tag warn">না-পড়া</span>'), '<p style="white-space:pre-wrap">'+esc(n.body)+'</p><span class="mut">'+esc(n.createdAt)+(n.readers!=null?' · পড়েছেন '+n.readers+' জন':'')+'</span> '+(n.read?'':'<button class="s rd" data-id="'+esc(n.id)+'">পড়েছি</button>'))}).join(''):card('','<p class="empty">কোনো নোটিশ নেই</p>'));
+  if($('#nn')) $('#nn').onclick=function(){ modal('নতুন নোটিশ', '<div class="w"><label>শিরোনাম</label><input name="title" required></div>'+field('body','বিবরণ','textarea',''), function(d){return api('saveNotice',d)}); };
+  on('.rd',function(id){ api('readNotice',{id:id}).then(function(){reload()}).catch(fail); });
+}); },
+
+notifications: function(){ return api('notifications').then(function(n){
+  $('#view').innerHTML=card('', table(['সময়','বিষয়','বিবরণ'], n.map(function(x){return [esc(x.createdAt),esc(x.subject),esc(x.body)]})));
+}); },
+
+org: function(){ return api('org').then(function(o){
+  function block(title,type,heads,rows,fields){ return card(title+' <button class="s add" data-id="'+type+'">যোগ</button>', table(heads,rows)); }
+  $('#view').innerHTML=block('বিভাগ','department',['নাম'],o.departments.map(function(x){return [esc(x.name)]}))+block('পদবি','designation',['নাম'],o.designations.map(function(x){return [esc(x.name)]}))+
+    block('ছুটির ধরন','leaveType',['নাম','বার্ষিক দিন'],o.leaveTypes.map(function(x){return [esc(x.name),esc(x.annualDays)]}))+block('সরকারি ও কোম্পানির ছুটি','holiday',['তারিখ','নাম'],o.holidays.map(function(x){return [esc(x.date),esc(x.name)]}));
+  on('.add',function(type){
+    var f=field('name','নাম *','text','','required');
+    if(type==='leaveType') f+=field('annualDays','বার্ষিক দিন *','number','','required min="0"');
+    if(type==='holiday') f+=field('date','তারিখ *','date','','required');
+    if(type==='designation') f+=field('departmentId','বিভাগ','select','',opts(o.departments,'','-'));
+    modal('যোগ করুন', f, function(d){d.type=type; return api('saveOrg',d)});
+  });
+}); },
+
+automation: function(){ return api('automation').then(function(a){
+  $('#view').innerHTML='<p class="mut">প্রতিদিন সকাল ৬টায় (ঢাকা) স্বয়ংক্রিয়ভাবে চলে। নোটিফিকেশন অ্যাপের ভেতরে আসে; ইমেইল পাঠানো হয় না।</p>'+
+    card('ওয়ার্কফ্লো', table(['কাজ','শেষ রান','অবস্থা','সফল / ব্যর্থ',''], a.jobs.map(function(j){return ['<b>'+esc(j.label)+'</b><br><span class="mut" style="white-space:normal">'+esc(j.desc)+'</span>', esc(j.last||'-'), j.enabled?tag(j.lastStatus):'<span class="tag warn">বন্ধ</span>', j.success+' / '+j.failed, '<button class="s run" data-id="'+j.key+'">এখন চালান</button> <button class="s tg" data-id="'+j.key+'" data-on="'+(j.enabled?1:0)+'">'+(j.enabled?'বন্ধ করুন':'চালু করুন')+'</button>']})))+
+    card('রান ইতিহাস', table(['সময়','কাজ','অবস্থা','বার্তা','উৎস'], a.history.map(function(h){return [esc(h.at),esc(h.job),tag(h.status),esc(h.message),esc(h.trigger)]})));
+  on('.run',function(id,el){ el.disabled=true; api('runJob',{job:id}).then(function(x){ reload(x.message||x.status); }).catch(function(e){el.disabled=false;fail(e)}); });
+  on('.tg',function(id,el){ api('toggleJob',{job:id,enabled:el.dataset.on!=='1'}).then(function(){reload('হয়েছে')}).catch(fail); });
+}); },
+
+users: function(){ return api('users').then(function(u){
+  $('#view').innerHTML=card('', table(['ইমেইল','নাম','রোল','সক্রিয়',''], u.map(function(x){return [esc(x.email),esc(x.name),esc(x.role),x.active?'হ্যাঁ':'না','<button class="s ed" data-id="'+esc(x.id)+'">বদলান</button> <button class="s lg" data-id="'+esc(x.id)+'">লগইন / পাসওয়ার্ড</button>']})));
+  on('.ed',function(id){ var x=u.filter(function(y){return y.id===id})[0];
+    modal(esc(x.email), field('role','রোল','select','',opts(S.boot.roles,x.role))+field('active','সক্রিয়','select','','<option value="true">হ্যাঁ</option><option value="false"'+(!x.active?' selected':'')+'>না</option>'), function(d){d.id=id; return api('saveUser',d)}); });
+  on('.lg',function(id){ if(confirm('নতুন অস্থায়ী পাসওয়ার্ড তৈরি হবে এবং আগের পাসওয়ার্ড অচল হবে। চালিয়ে যাবেন?')) issueLogin({userId:id}); });
+}); },
+
+settings: function(){ return api('bootstrap').then(function(b){ var s=b.settings;
+  var L={companyName:'কোম্পানির নাম',officeStart:'অফিস শুরু (HH:mm)',officeEnd:'অফিস শেষ (HH:mm)',graceMinutes:'দেরির ছাড় (মিনিট)',weeklyOffDays:'সাপ্তাহিক ছুটি (0=রবি, 5=শুক্র, 6=শনি)',expiryNoticeDays:'মেয়াদ শেষের কত দিন আগে জানাবে',goLiveDate:'সিস্টেম চালুর তারিখ (YYYY-MM-DD)'};
+  $('#view').innerHTML=card('', '<form id="sf"><div class="form">'+Object.keys(L).map(function(k){return field(k,L[k],'text',s[k])}).join('')+'</div><p><button class="p">সংরক্ষণ</button></p></form>')+(S.boot.user.role==='SUPER_ADMIN'?card('ব্যাকআপ','<p class="mut">ফ্রি প্ল্যানে স্বয়ংক্রিয় ব্যাকআপ নেই। সপ্তাহে অন্তত একবার ডেটা এক্সপোর্ট করে ফাইলটি নিরাপদ জায়গায় (Google Drive) রাখুন। ফাইলে গোপন কর্মী-তথ্য থাকে।</p><button id="exp">ডেটা এক্সপোর্ট (JSON)</button>'):'');
+  if($('#exp')) $('#exp').onclick=function(){ api('export').then(function(x){ var a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([JSON.stringify(x,null,1)],{type:'application/json'})); a.download='hr-backup-'+S.boot.today+'.json'; a.click(); toast('এক্সপোর্ট হয়েছে'); }).catch(fail); };
+  $('#sf').onsubmit=function(e){e.preventDefault(); var d={}; new FormData(this).forEach(function(v,k){d[k]=v}); api('saveSettings',d).then(function(){toast('সংরক্ষণ হয়েছে')}).catch(fail); };
+}); },
+
+audit: function(){ return api('audit').then(function(a){
+  $('#view').innerHTML=card('সর্বশেষ ২০০টি', table(['সময়','কে','কাজ','কোথায়','বিস্তারিত'], a.map(function(x){return [esc(x.at),esc(x.userEmail),esc(x.action),esc(x.entity),esc(x.detail)]})));
+}); }
+};
+sb.auth.getSession().then(function(r){ if (r.data && r.data.session) afterLogin(r.data.session.user); else loginScreen(); }, loginScreen);
+</script>
+</body>
+</html>
